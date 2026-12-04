@@ -1,4 +1,4 @@
-﻿// Parametric Epicycloid & Hypocycloid Spirograph Gear-Train Lab
+// Parametric Epicycloid & Hypocycloid Spirograph Gear-Train Lab
 // OpenSCAD CAD source. Render with OpenSCAD 2021.01 or newer; no external libraries.
 
 part = "assembly"; // "assembly", "planet", "ring", or "print_plate"

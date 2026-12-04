@@ -156,7 +156,8 @@
     const cx = w / 2;
     const cy = h / 2;
     const outside = mode() === 'epicycloid';
-    const outermost = outside ? cfg.ringPitchRadius + cfg.planetPitchRadius * 2 + cfg.penOffset + 8 : cfg.ringOuterRadius + 6;
+    const traceOutermost = (outside ? cfg.ringPitchRadius + cfg.planetPitchRadius * 2 : cfg.centerDistance) + cfg.penOffset + 8;
+    const outermost = Math.max(cfg.ringOuterRadius + 6, traceOutermost);
     const scale = Math.min(w, h) / (outermost * 2.15);
     ctx.clearRect(0, 0, w, h);
     ctx.save();

@@ -17,6 +17,7 @@ test('Instructables draft maintains CAD-render-only honesty boundary', () => {
 
 test('OpenSCAD source is self-contained and exposes closure echo', () => {
   const scad = fs.readFileSync(path.join(root, 'scad', 'spirograph_lab.scad'), 'utf8');
+  assert.notEqual(scad.charCodeAt(0), 0xfeff);
   assert.doesNotMatch(scad, /^\s*(use|include)\s*</m);
   assert.match(scad, /function gcd/);
   assert.match(scad, /echo\(str\("closure:/);

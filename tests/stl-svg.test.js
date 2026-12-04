@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { config, gearProfile, gearMesh, mesh, stl, svg } = require('../src');
+const { config, gearProfile, gearMesh, mesh, spirograph, stl, svg } = require('../src');
 
 function testConfig() {
   return config.normalizeConfig({
@@ -61,6 +61,18 @@ test('SVG curve export is deterministic and uses millimetre units', () => {
   assert.match(a, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
   assert.match(a, /width="[0-9.]+mm"/);
   assert.match(a, /<path d="M /);
+});
+
+test('hypocycloid SVG viewBox contains documented large-offset loop geometry', () => {
+  const R = 72;
+  const r = 30;
+  const dTeeth = 40;
+  const scale = 1;
+  const out = svg.curveSvg(R, r, dTeeth, 'hypocycloid', { scale, steps: 256 });
+  const width = Number(out.match(/width="([0-9.]+)mm"/)[1]);
+  const maxRadius = Math.max(...spirograph.sampleCurve('hypocycloid', R, r, dTeeth, 2048)
+    .map((point) => Math.hypot(point.x * scale, point.y * scale)));
+  assert.ok(maxRadius <= width / 2, `curve radius ${maxRadius} exceeds SVG half-width ${width / 2}`);
 });
 
 test('SVG gear template export is deterministic and contains both gear paths plus holes', () => {

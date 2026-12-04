@@ -48,7 +48,7 @@
     const scale = opts.scale || 1;
     const samples = spiro.sampleCurve(kind === 'epicycloid' ? 'epicycloid' : 'hypocycloid', R, r, d, steps)
       .map(p => ({ x: p.x * scale, y: p.y * scale }));
-    const maxRadius = (kind === 'epicycloid' ? R + r + d : R + 1) * scale;
+    const maxRadius = (kind === 'epicycloid' ? R + r + d : Math.abs(R - r) + d) * scale;
     const margin = Math.max(2, maxRadius * 0.04);
     const size = (maxRadius + margin) * 2;
     const path = pointsToPath(samples, true);
