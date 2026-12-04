@@ -1,0 +1,7 @@
+.tools/
+dist/*.stl
+dist/*.svg
+dist/manifest-*.json
+node_modules/
+.DS_Store
+Thumbs.db

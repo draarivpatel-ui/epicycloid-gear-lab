@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Epicycloid &amp; Hypocycloid Gear-Train Lab</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Parametric Spirograph Gear-Train Lab</h1>
+    <p>Offline exact hypotrochoid/epitrochoid math, rolling gear kinematics, STL mesh export, and SVG templates.</p>
+  </header>
+
+  <main>
+    <section class="panel controls" aria-label="gear parameters">
+      <h2>Parameters</h2>
+      <label>Ring teeth R <input id="R" type="number" min="8" step="1" value="72"></label>
+      <label>Planet teeth r <input id="r" type="number" min="4" step="1" value="30"></label>
+      <label>Module m (mm) <input id="module" type="number" min="0.5" step="0.05" value="1.25"></label>
+      <label>Pen offset d (mm) <input id="penOffset" type="number" min="0" step="0.5" value="12"></label>
+      <label>Backlash (mm) <input id="backlash" type="number" min="0" step="0.05" value="0.20"></label>
+      <label>Clearance (mm) <input id="clearance" type="number" min="0" step="0.05" value="0.25"></label>
+      <label>Thickness (mm) <input id="thickness" type="number" min="2" step="0.5" value="6"></label>
+      <label>Curve mode
+        <select id="mode"><option value="hypocycloid">hypocycloid (inside)</option><option value="epicycloid">epicycloid (outside)</option></select>
+      </label>
+      <label>Mesh quality
+        <select id="quality"><option value="draft">draft</option><option value="print" selected>print</option><option value="high">high</option></select>
+      </label>
+      <div class="buttons">
+        <button id="play">Pause</button>
+        <button id="reset">Reset trace</button>
+        <button id="exportSvg">Export SVG</button>
+        <button id="exportStl">Export STL set</button>
+      </div>
+      <p id="status" role="status">Ready. All computation is local.</p>
+    </section>
+
+    <section class="panel canvasPanel">
+      <canvas id="studio" width="900" height="700" aria-label="animated rolling gear canvas"></canvas>
+    </section>
+
+    <section class="panel mathPanel">
+      <h2>Exact closure math</h2>
+      <dl id="mathFacts"></dl>
+      <h2>Parametric equations</h2>
+      <p><strong>Hypotrochoid:</strong> x=(R-r)cos t+d cos((R-r)t/r), y=(R-r)sin t-d sin((R-r)t/r)</p>
+      <p><strong>Epitrochoid:</strong> x=(R+r)cos t-d cos((R+r)t/r), y=(R+r)sin t-d sin((R+r)t/r)</p>
+      <p>Tooth counts are dimensionless pitch-radius units. Millimetre coordinates multiply these equations by m/2 and use d<sub>teeth</sub>=2d<sub>mm</sub>/m.</p>
+    </section>
+  </main>
+
+  <script src="../src/math.js"></script>
+  <script src="../src/spirograph.js"></script>
+  <script src="../src/config.js"></script>
+  <script src="../src/gearProfile.js"></script>
+  <script src="../src/mesh.js"></script>
+  <script src="../src/gearMesh.js"></script>
+  <script src="../src/stl.js"></script>
+  <script src="../src/svg.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
