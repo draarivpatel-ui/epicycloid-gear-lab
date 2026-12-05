@@ -11,8 +11,7 @@ function testConfig() {
     r: 20,
     module: 1.2,
     penOffset: 6.5,
-    angularResolution: 144,
-    radialResolution: 32
+    angularResolution: 360
   });
 }
 
@@ -20,23 +19,36 @@ function sha256(bytes) {
   return crypto.createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 }
 
-test('planet STL mesh is manifold, connected, and positive-volume', () => {
+function assertPrintableExtrusion(report, stats, thickness) {
+  assert.equal(report.pass, true, report.errors.join('; '));
+  assert.equal(report.stats.connectedComponents, 1);
+  assert.equal(report.stats.boundaryEdges, 0);
+  assert.equal(report.stats.nonmanifoldEdges, 0);
+  assert.equal(report.warnings.length, 0);
+  assert.ok(report.stats.volume > 0);
+  assert.equal(stats.zmin, 0);
+  assert.ok(Math.abs(stats.zmax - thickness) < 1e-9);
+  assert.ok(stats.bedContactArea > 0);
+  assert.equal(stats.overhangAreaAbove45, 0);
+  assert.equal(stats.downFacingAreaAboveBed, 0);
+}
+
+test('planet STL mesh is manifold, connected, positive-volume, and bedded at zmin 0', () => {
   const cfg = testConfig();
   const holes = gearProfile.makePenHoleLayout(cfg);
   const planet = gearMesh.buildPlanetMesh(cfg, holes);
   const report = mesh.validateMesh(planet);
-  assert.equal(report.pass, true, report.errors.join('; '));
-  assert.equal(report.stats.connectedComponents, 1);
-  assert.ok(report.stats.volume > 0);
+  assertPrintableExtrusion(report, mesh.printabilityStats(planet), cfg.thickness);
+  const loops = mesh.outlineLoopsAtZ(planet, 0);
+  assert.equal(loops.length, cfg.penHoleCount + 2);
 });
 
-test('ring STL mesh is manifold, connected, and positive-volume', () => {
+test('ring STL mesh is manifold, connected, positive-volume, and bedded at zmin 0', () => {
   const cfg = testConfig();
   const ring = gearMesh.buildRingMesh(cfg);
   const report = mesh.validateMesh(ring);
-  assert.equal(report.pass, true, report.errors.join('; '));
-  assert.equal(report.stats.connectedComponents, 1);
-  assert.ok(report.stats.volume > 0);
+  assertPrintableExtrusion(report, mesh.printabilityStats(ring), cfg.thickness);
+  assert.equal(mesh.outlineLoopsAtZ(ring, 0).length, 2);
 });
 
 test('binary STL encoding has exact byte length, triangle count, and deterministic hash', () => {
@@ -49,6 +61,10 @@ test('binary STL encoding has exact byte length, triangle count, and determinist
   assert.equal(bytesA.byteLength, stl.stlByteLength(planetA));
   assert.equal(new DataView(bytesA).getUint32(80, true), planetA.triangleCount);
   assert.equal(sha256(bytesA), sha256(bytesB));
+  const decoded = stl.decodeBinarySTL(bytesA);
+  assert.equal(decoded.triangleCount, planetA.triangleCount);
+  assert.equal(mesh.validateMesh(decoded).pass, true);
+  assert.ok(Math.abs(mesh.signedVolume(decoded) - mesh.signedVolume(planetA)) < 1e-3 * mesh.signedVolume(planetA));
 });
 
 test('SVG curve export is deterministic and uses millimetre units', () => {

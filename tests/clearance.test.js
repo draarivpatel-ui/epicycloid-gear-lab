@@ -10,17 +10,17 @@ function smallConfig(overrides) {
     r: 20,
     module: 1.2,
     penOffset: 6.5,
-    angularResolution: 144,
-    radialResolution: 32
+    angularResolution: 360
   }, overrides || {}));
 }
 
 test('default printable configuration passes deterministic FDM clearance checks', () => {
-  const cfg = smallConfig();
+  const cfg = config.normalizeConfig({});
   const holes = gearProfile.makePenHoleLayout(cfg);
   const report = gearProfile.checkClearances(cfg, holes);
   assert.equal(report.pass, true, JSON.stringify(report.checks, null, 2));
   assert.ok(report.derived.holeDiameter > cfg.penDiameter);
+  assert.ok(report.derived.ringToothWidth >= cfg.minFeature);
 });
 
 test('insufficient backlash is rejected by clearance bounds', () => {
@@ -50,6 +50,10 @@ test('pen hole layout is deterministic and primary hole follows requested offset
 
 test('invalid tooth count relation is rejected', () => {
   assert.throws(() => config.normalizeConfig({ R: 10, r: 9 }), /R must exceed r/);
+});
+
+test('angular resolution below four samples per ring tooth is rejected', () => {
+  assert.throws(() => config.normalizeConfig({ R: 72, r: 30, angularResolution: 287 }), /angularResolution/);
 });
 
 test('trapezoidal tooth factor has tip plateau, root plateau, and bounded flank', () => {

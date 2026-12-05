@@ -1,125 +1,222 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./mesh'), require('./gearProfile'));
-  } else root.GearMesh = factory(root.MeshTools, root.GearProfile);
-})(typeof self !== 'undefined' ? self : globalThis, function (meshTools, gearProfile) {
+    module.exports = factory(require('./math'), require('./mesh'), require('./gearProfile'));
+  } else root.GearMesh = factory(root.SpiroMath, root.MeshTools, root.GearProfile);
+})(typeof self !== 'undefined' ? self : globalThis, function (math, meshTools, gearProfile) {
   'use strict';
 
-  function polarPoint(angleIndex, radiusIndex, z, angularSteps, radialStep) {
-    const theta = (angleIndex % angularSteps) * Math.PI * 2 / angularSteps;
-    const rho = radiusIndex * radialStep;
-    return [rho * Math.cos(theta), rho * Math.sin(theta), z];
+  const TAU = Math.PI * 2;
+  const GRID_TOLERANCE = 1e-7;
+  const CELL_TOLERANCE = 1e-6;
+
+  function polar(radius, angle) {
+    return [radius * Math.cos(angle), radius * Math.sin(angle)];
   }
 
-  // Builds a closed extrusion of a polar raster region. Cells are complete annular
-  // sectors; internal faces are omitted, yielding a deterministic single solid.
-  function buildPolarSolid(options) {
-    const angularSteps = options.angularSteps;
-    const radialSteps = options.radialSteps;
-    const maxRadius = options.maxRadius;
-    const thickness = options.thickness;
-    const include = options.include;
-    if (!Number.isInteger(angularSteps) || angularSteps < 8) throw new Error('angularSteps must be >= 8');
-    if (!Number.isInteger(radialSteps) || radialSteps < 2) throw new Error('radialSteps must be >= 2');
-    if (!(maxRadius > 0) || !(thickness > 0)) throw new Error('maxRadius and thickness must be positive');
+  // Wall along a boundary edge p -> q, traversed with the body on its left.
+  function emitWall(builder, p, q, z0, z1) {
+    const p0 = builder.addVertex(p[0], p[1], z0);
+    const q0 = builder.addVertex(q[0], q[1], z0);
+    const q1 = builder.addVertex(q[0], q[1], z1);
+    const p1 = builder.addVertex(p[0], p[1], z1);
+    builder.addTriangle(p0, q0, q1);
+    builder.addTriangle(p0, q1, p1);
+  }
 
-    const radialStep = maxRadius / radialSteps;
-    const z0 = -thickness / 2;
-    const z1 = thickness / 2;
-    const mask = new Array(angularSteps);
-    let cellCount = 0;
-    for (let i = 0; i < angularSteps; i += 1) {
-      mask[i] = new Uint8Array(radialSteps);
-      const theta = (i + 0.5) * Math.PI * 2 / angularSteps;
-      for (let j = 0; j < radialSteps; j += 1) {
-        const rho = (j + 0.5) * radialStep;
-        if (include(rho, theta, i, j)) {
-          mask[i][j] = 1;
-          cellCount += 1;
-        }
-      }
+  // Top and bottom faces of one counter-clockwise cap triangle.
+  function emitCap(builder, a, b, c, z0, z1) {
+    const a0 = builder.addVertex(a[0], a[1], z0);
+    const b0 = builder.addVertex(b[0], b[1], z0);
+    const c0 = builder.addVertex(c[0], c[1], z0);
+    const a1 = builder.addVertex(a[0], a[1], z1);
+    const b1 = builder.addVertex(b[0], b[1], z1);
+    const c1 = builder.addVertex(c[0], c[1], z1);
+    builder.addTriangle(a1, b1, c1);
+    builder.addTriangle(a0, c0, b0);
+  }
+
+  function sortedUnique(values, tolerance) {
+    const sorted = values.slice().sort((a, b) => a - b);
+    const out = [];
+    for (let i = 0; i < sorted.length; i += 1) {
+      if (!out.length || sorted[i] - out[out.length - 1] > tolerance) out.push(sorted[i]);
     }
-    if (cellCount === 0) throw new Error('polar solid inclusion mask is empty');
+    return out;
+  }
 
-    const builder = new meshTools.MeshBuilder();
-    function vertex(angleIndex, radiusIndex, z) {
-      const p = polarPoint(angleIndex, radiusIndex, z, angularSteps, radialStep);
-      return builder.addVertex(p[0], p[1], p[2]);
+  // Polar grid for the planet web: angular lines at every outline vertex and every pen
+  // opening arc station, radial lines at the bore and at both ends of every opening.
+  function planetGrid(cfg, holes) {
+    const profile = gearProfile.planetProfile(cfg);
+    const angles = profile.angles.slice();
+    const segments = gearProfile.HOLE_ARC_SEGMENTS;
+    for (let h = 0; h < holes.length; h += 1) {
+      const hole = holes[h];
+      const a0 = hole.centerAngle - hole.angularWidth / 2;
+      const a1 = hole.centerAngle + hole.angularWidth / 2;
+      for (let s = 0; s <= segments; s += 1) angles.push(math.normalizeAngle(a0 + (a1 - a0) * s / segments));
     }
-
-    for (let i = 0; i < angularSteps; i += 1) {
-      const ip = (i + 1) % angularSteps;
-      const im = (i + angularSteps - 1) % angularSteps;
-      for (let j = 0; j < radialSteps; j += 1) {
-        if (!mask[i][j]) continue;
-        const v0 = vertex(i, j, z0);
-        const v1 = vertex(ip, j, z0);
-        const v2 = vertex(ip, j + 1, z0);
-        const v3 = vertex(i, j + 1, z0);
-        const v4 = vertex(i, j, z1);
-        const v5 = vertex(ip, j, z1);
-        const v6 = vertex(ip, j + 1, z1);
-        const v7 = vertex(i, j + 1, z1);
-
-        builder.addTriangle(v4, v5, v6);
-        builder.addTriangle(v4, v6, v7);
-        builder.addTriangle(v0, v3, v2);
-        builder.addTriangle(v0, v2, v1);
-
-        if (j === 0 || !mask[i][j - 1]) {
-          builder.addTriangle(v0, v1, v5);
-          builder.addTriangle(v0, v5, v4);
-        }
-        if (j === radialSteps - 1 || !mask[i][j + 1]) {
-          builder.addTriangle(v2, v3, v7);
-          builder.addTriangle(v2, v7, v6);
-        }
-        if (!mask[ip][j]) {
-          builder.addTriangle(v1, v2, v6);
-          builder.addTriangle(v1, v6, v5);
-        }
-        if (!mask[im][j]) {
-          builder.addTriangle(v3, v0, v4);
-          builder.addTriangle(v3, v4, v7);
-        }
-      }
+    const radii = [cfg.boreDiameter / 2 + cfg.clearance / 2];
+    for (let h = 0; h < holes.length; h += 1) {
+      radii.push(holes[h].centerRadius - holes[h].radialWidth / 2);
+      radii.push(holes[h].centerRadius + holes[h].radialWidth / 2);
     }
+    return {
+      profile,
+      angles: sortedUnique(angles, GRID_TOLERANCE),
+      levels: sortedUnique(radii, GRID_TOLERANCE)
+    };
+  }
 
-    const mesh = builder.finish();
-    mesh.cellCount = cellCount;
-    mesh.kind = options.kind || 'polar-solid';
-    return mesh;
+  function cellInsideOpening(hole, angleA, angleB, lowRadius, highRadius) {
+    const half = hole.angularWidth / 2 + CELL_TOLERANCE;
+    if (Math.abs(math.signedAngleDelta(angleA, hole.centerAngle)) > half) return false;
+    if (Math.abs(math.signedAngleDelta(angleB, hole.centerAngle)) > half) return false;
+    if (lowRadius < hole.centerRadius - hole.radialWidth / 2 - CELL_TOLERANCE) return false;
+    return highRadius <= hole.centerRadius + hole.radialWidth / 2 + CELL_TOLERANCE;
   }
 
   function buildPlanetMesh(cfg, holes) {
     const penHoles = holes || gearProfile.makePenHoleLayout(cfg);
-    const boreRadius = cfg.boreDiameter / 2 + cfg.clearance / 2;
-    return buildPolarSolid({
-      kind: 'planet-gear',
-      angularSteps: cfg.angularResolution,
-      radialSteps: cfg.radialResolution,
-      maxRadius: cfg.planetTipRadius,
-      thickness: cfg.thickness,
-      include: function (rho, theta) {
-        if (rho <= boreRadius) return false;
-        if (rho > gearProfile.planetRadiusAt(cfg, theta)) return false;
-        return !gearProfile.pointInPenHoles(penHoles, rho, theta);
+    const grid = planetGrid(cfg, penHoles);
+    const angles = grid.angles;
+    const levels = grid.levels;
+    const n = angles.length;
+    const levelCount = levels.length;
+    const excluded = new Uint8Array(n * levelCount);
+    for (let c = 0; c < n; c += 1) {
+      const c1 = (c + 1) % n;
+      for (let k = 0; k < levelCount; k += 1) {
+        const high = k === levelCount - 1 ? Infinity : levels[k + 1];
+        for (let h = 0; h < penHoles.length; h += 1) {
+          if (cellInsideOpening(penHoles[h], angles[c], angles[c1], levels[k], high)) {
+            excluded[c * levelCount + k] = 1;
+            break;
+          }
+        }
       }
-    });
+    }
+
+    const z0 = 0;
+    const z1 = cfg.thickness;
+    const builder = new meshTools.MeshBuilder();
+    const top = levelCount - 1;
+    for (let c = 0; c < n; c += 1) {
+      const c1 = (c + 1) % n;
+      const cPrev = (c + n - 1) % n;
+      const angleA = angles[c];
+      const angleB = angles[c1];
+      for (let k = 0; k < levelCount; k += 1) {
+        if (excluded[c * levelCount + k]) continue;
+        const bottom = polar(levels[k], angleA);
+        const bottomNext = polar(levels[k], angleB);
+        let outerNext;
+        let outer;
+        if (k === top) {
+          outer = gearProfile.outlinePointAt(grid.profile, angleA);
+          outerNext = gearProfile.outlinePointAt(grid.profile, angleB);
+        } else {
+          outerNext = polar(levels[k + 1], angleB);
+          outer = polar(levels[k + 1], angleA);
+        }
+        emitCap(builder, bottom, outer, outerNext, z0, z1);
+        emitCap(builder, bottom, outerNext, bottomNext, z0, z1);
+        if (excluded[cPrev * levelCount + k]) emitWall(builder, bottom, outer, z0, z1);
+        if (k === top || excluded[c * levelCount + k + 1]) emitWall(builder, outer, outerNext, z0, z1);
+        if (excluded[c1 * levelCount + k]) emitWall(builder, outerNext, bottomNext, z0, z1);
+        if (k === 0 || excluded[c * levelCount + k - 1]) emitWall(builder, bottomNext, bottom, z0, z1);
+      }
+    }
+    const mesh = builder.finish();
+    mesh.kind = 'planet-gear';
+    return mesh;
+  }
+
+  // Side of the body for the counter-clockwise inner edge k -> k+1 of the ring: 'minus'
+  // means the body lies towards smaller angles (a flank rising with angle), 'plus' means
+  // larger angles (a flank falling with angle), null means the edge is arc-like.
+  function ringEdgeSide(inner, radii, k) {
+    const k1 = (k + 1) % inner.length;
+    const dx = inner[k1][0] - inner[k][0];
+    const dy = inner[k1][1] - inner[k][1];
+    const ratio = (radii[k1] - radii[k]) / (Math.hypot(dx, dy) || 1);
+    if (ratio < -0.25) return 'plus';
+    if (ratio > 0.25) return 'minus';
+    return null;
+  }
+
+  // Outer vertex count chosen so one outer edge never spans both a 'plus' flank and a
+  // following 'minus' flank, which keeps every cap section to at most two fan runs.
+  function ringOuterCount(inner, radii, angles) {
+    const n = inner.length;
+    const groups = [];
+    for (let k = 0; k < n; k += 1) {
+      const side = ringEdgeSide(inner, radii, k);
+      if (!side) continue;
+      const a0 = angles[k];
+      const a1 = (k + 1) % n === 0 ? TAU : angles[k + 1];
+      const last = groups[groups.length - 1];
+      if (last && last.side === side && Math.abs(a0 - last.end) < 1e-9) last.end = a1;
+      else groups.push({ side, start: a0, end: a1 });
+    }
+    let minSwitchGap = Infinity;
+    for (let g = 0; g < groups.length; g += 1) {
+      const current = groups[g];
+      const next = groups[(g + 1) % groups.length];
+      if (current.side !== 'plus' || next.side !== 'minus') continue;
+      let gap = next.start - current.end;
+      if (gap < 0) gap += TAU;
+      if (gap > 0 && gap < minSwitchGap) minSwitchGap = gap;
+    }
+    const spacing = Math.min(TAU / 96, minSwitchGap / 2);
+    return Math.max(96, Math.ceil(TAU / spacing - 1e-9));
   }
 
   function buildRingMesh(cfg) {
-    return buildPolarSolid({
-      kind: 'ring-gear',
-      angularSteps: cfg.angularResolution,
-      radialSteps: cfg.radialResolution,
-      maxRadius: cfg.ringOuterRadius,
-      thickness: cfg.thickness,
-      include: function (rho, theta) {
-        return rho >= gearProfile.ringInnerRadiusAt(cfg, theta) && rho <= cfg.ringOuterRadius;
+    const profile = gearProfile.ringInnerProfile(cfg);
+    const inner = profile.points;
+    const radii = profile.radii;
+    const angles = profile.angles;
+    const n = inner.length;
+    const outerCount = ringOuterCount(inner, radii, angles);
+    const outer = [];
+    for (let j = 0; j < outerCount; j += 1) outer.push(polar(cfg.ringOuterRadius, j * TAU / outerCount));
+
+    const z0 = 0;
+    const z1 = cfg.thickness;
+    const builder = new meshTools.MeshBuilder();
+    let firstInner = 0;
+    for (let j = 0; j < outerCount; j += 1) {
+      const j1 = (j + 1) % outerCount;
+      const phi = j * TAU / outerCount;
+      while (firstInner < n && angles[firstInner] < phi - 1e-12) firstInner += 1;
+      const start = firstInner;
+      let next = firstInner;
+      const phiNext = (j + 1) * TAU / outerCount;
+      while (next < n && angles[next] < phiNext - 1e-12) next += 1;
+      const end = next;
+      let plusStart = -1;
+      for (let k = start; k < end; k += 1) {
+        const side = ringEdgeSide(inner, radii, k);
+        if (side === 'plus' && plusStart === -1) plusStart = k;
+        else if (side === 'minus' && plusStart !== -1) {
+          throw new Error('ring cap section spans opposing flanks; increase the outer vertex count');
+        }
       }
-    });
+      const minusEnd = plusStart === -1 ? end : plusStart;
+      for (let k = start; k < minusEnd; k += 1) emitCap(builder, outer[j], inner[(k + 1) % n], inner[k], z0, z1);
+      for (let k = plusStart; k >= 0 && k < end; k += 1) emitCap(builder, outer[j1], inner[(k + 1) % n], inner[k], z0, z1);
+      let closing;
+      if (minusEnd > start) closing = plusStart === -1 ? inner[end % n] : inner[plusStart];
+      else closing = inner[start % n];
+      emitCap(builder, outer[j], outer[j1], closing, z0, z1);
+    }
+    for (let i = 0; i < n; i += 1) emitWall(builder, inner[(i + 1) % n], inner[i], z0, z1);
+    for (let j = 0; j < outerCount; j += 1) emitWall(builder, outer[j], outer[(j + 1) % outerCount], z0, z1);
+    const mesh = builder.finish();
+    mesh.kind = 'ring-gear';
+    return mesh;
   }
 
-  return { buildPolarSolid, buildPlanetMesh, buildRingMesh };
+  return { buildPlanetMesh, buildRingMesh, planetGrid };
 });

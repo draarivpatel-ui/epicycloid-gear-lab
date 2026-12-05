@@ -17,9 +17,9 @@
 
   function qualitySettings() {
     const q = document.getElementById('quality').value;
-    if (q === 'draft') return { angularResolution: 240, radialResolution: 36 };
-    if (q === 'high') return { angularResolution: 1080, radialResolution: 96 };
-    return { angularResolution: 720, radialResolution: 64 };
+    if (q === 'draft') return { angularResolution: 720, envelopeStepDeg: 0.02 };
+    if (q === 'high') return { angularResolution: 2880, envelopeStepDeg: 0.005 };
+    return { angularResolution: 1440, envelopeStepDeg: 0.01 };
   }
 
   function readConfig() {
@@ -32,7 +32,7 @@
       clearance: numeric('clearance'),
       thickness: numeric('thickness'),
       angularResolution: qualitySettings().angularResolution,
-      radialResolution: qualitySettings().radialResolution
+      envelopeStepDeg: qualitySettings().envelopeStepDeg
     });
   }
 

@@ -127,25 +127,25 @@ The project contains two independent ways to inspect the same parametric design 
 Typical local generation command:
 
 ```sh
-node scripts/generate.js --out=dist --R=72 --r=30 --module=1.25 --penOffset=12 --backlash=0.2 --clearance=0.25
+node scripts/generate.js --out=dist --R=72 --r=30 --module=1.75 --penOffset=12 --backlash=0.35 --clearance=0.25
 ```
 
-The user may choose another output directory. This guide intentionally does not prescribe a machine-specific absolute path.
+The user may choose another output directory. This guide intentionally does not prescribe a machine-specific absolute path. The binary STL parts and manifest for the default configuration are also committed under `dist/`.
 
 ## Step 5: Inspect the printable features
 
-The generator uses trapezoidal tooth tip and root plateaus rather than knife-edge ideal teeth. This choice makes feature widths explicit and inspectable. Important dimensions include:
+The generator gives the planet trapezoidal tooth tip and root plateaus rather than knife-edge ideal teeth. This choice makes feature widths explicit and inspectable. The ring is then derived from the planet: its inner boundary is the complement of the region the planet sweeps while rolling without slip, with the planet grown by the backlash radius. The pair therefore keeps at least the backlash clearance on every flank at every rolling pose by construction. Important dimensions include:
 
 - gear module `m`;
 - addendum and dedendum;
-- tip plateau fraction;
-- root plateau fraction;
-- backlash allowance;
+- planet tip plateau fraction;
+- planet root plateau fraction;
+- backlash allowance, which is the guaranteed minimum normal clearance between the two parts;
 - ring rim width;
 - center bore clearance;
 - pen-opening clearance.
 
-The JavaScript STL mesh represents pen openings as curved trapezoids: radial sides with circular-arc ends in polar coordinates. This is intentional and disclosed; the openings are not represented as perfect Euclidean cylinders in the JavaScript polar-cell mesh.
+The JavaScript STL mesh represents pen openings as curved trapezoids: radial sides with circular-arc ends in polar coordinates. This is intentional and disclosed; the openings are not represented as perfect Euclidean cylinders in the JavaScript polygon mesh. Both parts are extruded from `z = 0`, so they lie flat on the print bed.
 
 **Reader verification step:** Inspect the generated STL in a slicer. Confirm that tooth plateaus, bore, ring rim, and pen openings slice as continuous features on the selected printer profile. Do not assume computational clearance validation guarantees a physical fit.
 
@@ -158,10 +158,14 @@ The automated test suite checks:
 - no-slip rolling kinematics;
 - exact cusp conditions;
 - backlash and clearance lower bounds;
+- zero interpenetration and a minimum tooth clearance of at least 0.30 mm between the planet and the ring across 360 and 1440 no-slip rolling poses;
+- a tooth-phase scan showing that only the assembled phase and its backlash play are overlap-free;
+- direct decoding of the committed binary STL files;
 - manifold edge incidence;
 - absence of boundary edges;
 - one connected mesh body;
 - positive signed mesh volume;
+- bed contact at `zmin = 0` with no unsupported overhang steeper than 45 degrees;
 - deterministic binary STL bytes; and
 - deterministic SVG bytes.
 

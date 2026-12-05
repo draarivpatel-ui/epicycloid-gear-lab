@@ -1,0 +1,240 @@
+{
+  "generator": "epicycloid-gear-lab deterministic local generator",
+  "configuration": {
+    "R": 72,
+    "r": 30,
+    "module": 1.75,
+    "penOffset": 12,
+    "backlash": 0.35,
+    "clearance": 0.25,
+    "thickness": 6,
+    "rimWidth": 8,
+    "boreDiameter": 4.2,
+    "penDiameter": 3.2,
+    "penHoleCount": 5,
+    "addendumFactor": 1,
+    "dedendumFactor": 1.25,
+    "tipFraction": 0.33,
+    "rootFraction": 0.4,
+    "angularResolution": 1440,
+    "envelopeStepDeg": 0.01,
+    "minFeature": 1.6,
+    "ringPitchRadius": 63,
+    "planetPitchRadius": 26.25,
+    "centerDistance": 36.75,
+    "addendum": 1.75,
+    "dedendum": 2.1875,
+    "circularPitch": 5.497787143782138,
+    "planetTipRadius": 28,
+    "planetRootRadius": 24.0625,
+    "toothTipWidth": 1.8142697574481057,
+    "toothRootWidth": 2.199114857512855,
+    "ringTipRadius": 61.1625,
+    "ringRootRadius": 65.1,
+    "ringOuterRadius": 73.1,
+    "closure": {
+      "gcd": 6,
+      "petals": 12,
+      "revolutionsToClose": 5
+    }
+  },
+  "penHoles": [
+    {
+      "index": 0,
+      "centerRadius": 12,
+      "centerAngle": 0,
+      "radialWidth": 3.7,
+      "angularWidth": 0.30833333333333335,
+      "primary": true,
+      "requestedPenOffset": 12
+    },
+    {
+      "index": 1,
+      "centerRadius": 9.528125000000001,
+      "centerAngle": 1.2566370614359172,
+      "radialWidth": 3.7,
+      "angularWidth": 0.3455751918948773,
+      "primary": false,
+      "requestedPenOffset": 12
+    },
+    {
+      "index": 2,
+      "centerRadius": 12.881250000000001,
+      "centerAngle": 2.5132741228718345,
+      "radialWidth": 3.7,
+      "angularWidth": 0.28723920426977195,
+      "primary": false,
+      "requestedPenOffset": 12
+    },
+    {
+      "index": 3,
+      "centerRadius": 16.234375,
+      "centerAngle": 3.7699111843077517,
+      "radialWidth": 3.7,
+      "angularWidth": 0.2279114533205005,
+      "primary": false,
+      "requestedPenOffset": 12
+    },
+    {
+      "index": 4,
+      "centerRadius": 19.5875,
+      "centerAngle": 5.026548245743669,
+      "radialWidth": 3.7,
+      "angularWidth": 0.18889597957881304,
+      "primary": false,
+      "requestedPenOffset": 12
+    }
+  ],
+  "clearanceReport": {
+    "pass": true,
+    "checks": [
+      {
+        "id": "module-fdm-resolution",
+        "pass": true,
+        "value": 1.75,
+        "limit": ">= 0.8 mm",
+        "message": "tooth module is large enough for typical 0.4 mm nozzle FDM extrusion"
+      },
+      {
+        "id": "backlash-positive",
+        "pass": true,
+        "value": 0.35,
+        "limit": ">= 0.30 mm",
+        "message": "minimum normal clearance between planet and ring on every flank at every pose"
+      },
+      {
+        "id": "tooth-tip-width",
+        "pass": true,
+        "value": 1.8142697574481057,
+        "limit": ">= 1.6 mm",
+        "message": "planet tooth tip plateau is printable"
+      },
+      {
+        "id": "tooth-root-width",
+        "pass": true,
+        "value": 2.199114857512855,
+        "limit": ">= 1.6 mm",
+        "message": "planet tooth root plateau is printable"
+      },
+      {
+        "id": "ring-tooth-width",
+        "pass": true,
+        "value": 1.868029643431944,
+        "limit": ">= 1.6 mm",
+        "message": "derived ring teeth keep a printable minimum width between their flanks"
+      },
+      {
+        "id": "tooth-height",
+        "pass": true,
+        "value": 3.9375,
+        "limit": ">= 1.4 mm",
+        "message": "tooth height is unambiguous after slicing"
+      },
+      {
+        "id": "pen-hole-size",
+        "pass": true,
+        "value": 3.7,
+        "limit": "> pen diameter + 0.2 mm",
+        "message": "pen opening includes deterministic radial clearance"
+      },
+      {
+        "id": "bore-size",
+        "pass": true,
+        "value": 4.45,
+        "limit": "> bore diameter + 0.15 mm",
+        "message": "center bore includes deterministic clearance"
+      },
+      {
+        "id": "ring-rim",
+        "pass": true,
+        "value": 8,
+        "limit": ">= max(4 mm, 3 modules)",
+        "message": "ring rim is stiff enough for printing and handling"
+      },
+      {
+        "id": "planet-web",
+        "pass": true,
+        "value": 5,
+        "limit": ">= 1 isolated pen opening",
+        "message": "at least one pen opening is present and separated from the bore"
+      }
+    ],
+    "derived": {
+      "circularPitch": 5.497787143782138,
+      "holeDiameter": 3.7,
+      "boreDiameter": 4.45,
+      "ringToothWidth": 1.868029643431944
+    }
+  },
+  "meshClearance": {
+    "poses": 360,
+    "stepDeg": 1,
+    "startDeg": 0,
+    "extraSpin": 0,
+    "minClearance": 0.34342435376669816,
+    "minPoseDeg": 331,
+    "intersections": 0,
+    "pass": true,
+    "requiredMinClearance": 0.32999999999999996
+  },
+  "artifacts": {
+    "planetStl": "planet-R72-r30-m1p75.stl",
+    "ringStl": "ring-R72-r30-m1p75.stl",
+    "hypocycloidSvg": "hypocycloid-R72-r30-m1p75.svg",
+    "epicycloidSvg": "epicycloid-R72-r30-m1p75.svg",
+    "gearTemplatesSvg": "gear-templates-R72-r30-m1p75.svg"
+  },
+  "validation": {
+    "planet": {
+      "pass": true,
+      "errors": [],
+      "warnings": [],
+      "stats": {
+        "vertices": 4296,
+        "triangles": 8612,
+        "edges": 12918,
+        "boundaryEdges": 0,
+        "nonmanifoldEdges": 0,
+        "orientationMismatches": 0,
+        "connectedComponents": 1,
+        "volume": 11834.896819803911
+      },
+      "printability": {
+        "zmin": 0,
+        "zmax": 6,
+        "bedContactArea": 1972.4828033006415,
+        "overhangAreaAbove45": 0,
+        "downFacingAreaAboveBed": 0,
+        "upFacingArea": 1972.4828033006415,
+        "sideWallArea": 2783.571650626857,
+        "minTriangleArea": 0.00155850734325725
+      }
+    },
+    "ring": {
+      "pass": true,
+      "errors": [],
+      "warnings": [],
+      "stats": {
+        "vertices": 7160,
+        "triangles": 14320,
+        "edges": 21480,
+        "boundaryEdges": 0,
+        "nonmanifoldEdges": 0,
+        "orientationMismatches": 0,
+        "connectedComponents": 1,
+        "volume": 24882.038099968293
+      },
+      "printability": {
+        "zmin": 0,
+        "zmax": 6,
+        "bedContactArea": 4147.006349994695,
+        "overhangAreaAbove45": 0,
+        "downFacingAreaAboveBed": 0,
+        "upFacingArea": 4147.006349994695,
+        "sideWallArea": 7984.45605576332,
+        "minTriangleArea": 0.20015380327960794
+      }
+    },
+    "pass": true
+  }
+}

@@ -196,5 +196,104 @@
     };
   }
 
-  return { MeshBuilder, signedVolume, validateMesh, cross, sub, dot };
+  // Bed contact and overhang audit for a flat-printed extrusion. A downward face above
+  // the bed is an unsupported overhang when it is steeper than 45 degrees from horizontal.
+  function printabilityStats(mesh) {
+    let zmin = Infinity;
+    let zmax = -Infinity;
+    for (let i = 2; i < mesh.positions.length; i += 3) {
+      if (mesh.positions[i] < zmin) zmin = mesh.positions[i];
+      if (mesh.positions[i] > zmax) zmax = mesh.positions[i];
+    }
+    let bedContactArea = 0;
+    let overhangAreaAbove45 = 0;
+    let downFacingAreaAboveBed = 0;
+    let upFacingArea = 0;
+    let sideWallArea = 0;
+    let minTriangleArea = Infinity;
+    const faceCount = Math.floor(mesh.faces.length / 3);
+    for (let f = 0; f < faceCount; f += 1) {
+      const o = f * 3;
+      const a = vecAt(mesh.positions, mesh.faces[o]);
+      const b = vecAt(mesh.positions, mesh.faces[o + 1]);
+      const c = vecAt(mesh.positions, mesh.faces[o + 2]);
+      const n = cross(sub(b, a), sub(c, a));
+      const length = Math.sqrt(dot(n, n));
+      if (!(length > 0)) continue;
+      const area = length / 2;
+      if (area < minTriangleArea) minTriangleArea = area;
+      const nz = n[2] / length;
+      const faceZmin = Math.min(a[2], b[2], c[2]);
+      if (nz < -1e-6) {
+        if (faceZmin <= zmin + 1e-6) bedContactArea += area;
+        else {
+          downFacingAreaAboveBed += area;
+          if (nz > -Math.SQRT1_2) overhangAreaAbove45 += area;
+        }
+      } else if (nz > 1e-6) upFacingArea += area;
+      else sideWallArea += area;
+    }
+    return {
+      zmin,
+      zmax,
+      bedContactArea,
+      overhangAreaAbove45,
+      downFacingAreaAboveBed,
+      upFacingArea,
+      sideWallArea,
+      minTriangleArea
+    };
+  }
+
+  // Closed outlines formed by the triangles that lie entirely in the plane z.
+  function outlineLoopsAtZ(mesh, z) {
+    const tolerance = 1e-6;
+    const counts = new Map();
+    const endpoints = new Map();
+    const faceCount = Math.floor(mesh.faces.length / 3);
+    function inPlane(index) {
+      return Math.abs(mesh.positions[index * 3 + 2] - z) <= tolerance;
+    }
+    for (let f = 0; f < faceCount; f += 1) {
+      const o = f * 3;
+      const ids = [mesh.faces[o], mesh.faces[o + 1], mesh.faces[o + 2]];
+      if (!ids.every(inPlane)) continue;
+      for (let k = 0; k < 3; k += 1) {
+        const a = ids[k];
+        const b = ids[(k + 1) % 3];
+        const key = a < b ? a + ':' + b : b + ':' + a;
+        counts.set(key, (counts.get(key) || 0) + 1);
+        endpoints.set(key, [a, b]);
+      }
+    }
+    const next = new Map();
+    for (const entry of counts.entries()) {
+      if (entry[1] !== 1) continue;
+      const ends = endpoints.get(entry[0]);
+      if (!next.has(ends[0])) next.set(ends[0], []);
+      if (!next.has(ends[1])) next.set(ends[1], []);
+      next.get(ends[0]).push(ends[1]);
+      next.get(ends[1]).push(ends[0]);
+    }
+    const visited = new Set();
+    const loops = [];
+    for (const start of next.keys()) {
+      if (visited.has(start)) continue;
+      const loop = [];
+      let current = start;
+      let previous = -1;
+      while (current !== -1 && !visited.has(current)) {
+        visited.add(current);
+        loop.push(current);
+        const candidates = next.get(current) || [];
+        const following = candidates.find(v => v !== previous);
+        previous = current;
+        current = following === undefined ? -1 : following;
+      }
+      loops.push(loop.map(index => vecAt(mesh.positions, index)));
+    }
+    return loops;
+  }
+
+  return { MeshBuilder, signedVolume, validateMesh, printabilityStats, outlineLoopsAtZ, cross, sub, dot };
 });

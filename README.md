@@ -4,10 +4,10 @@ A complete, local-only, zero-runtime-dependency math studio and geometry generat
 
 - exact hypocycloid/epicycloid closure math;
 - a parametric OpenSCAD model;
-- a pure-JavaScript polar-cell solid mesher;
+- a pure-JavaScript polygon-prism solid mesher;
 - deterministic binary STL export;
 - deterministic SVG curve and gear-template export;
-- manifold, positive-volume, connectedness, backlash, clearance, and FDM feature-size self-checks;
+- manifold, positive-volume, connectedness, meshing-clearance, backlash, clearance, and FDM feature-size self-checks;
 - an offline HTML5 Canvas animation studio; and
 - a `node --test` deterministic test suite.
 
@@ -52,6 +52,7 @@ web/styles.css          studio styling
 scad/spirograph_lab.scad parametric OpenSCAD source
 scripts/generate.js     command-line deterministic artifact generator
 scripts/serve.js        optional localhost static server
+dist/                   committed binary STL parts and validation manifest for the default configuration
 tests/                  node:test suite
 INSTRUCTABLES_GUIDE.md  CAD-render-only draft guide
 ```
@@ -74,7 +75,7 @@ Equivalent direct command:
 node --test tests
 ```
 
-The suite covers GCD/LCM closure arithmetic, curve closure, no-slip rolling kinematics, cusp conditions, backlash/clearance bounds, deterministic mesh generation, manifoldness, positive volume, connectedness, binary STL encoding, and deterministic SVG output.
+The suite covers GCD/LCM closure arithmetic, curve closure, no-slip rolling kinematics, cusp conditions, backlash/clearance bounds, deterministic mesh generation, manifoldness, positive volume, connectedness, zero interpenetration and minimum tooth clearance across 360 and 1440 no-slip rolling poses, a tooth-phase scan, direct decoding of the committed binary STL files (single watertight shell, `zmin = 0`, bed contact, overhang area), binary STL encoding, and deterministic SVG output.
 
 ## Generate STL and SVG artifacts
 
@@ -85,7 +86,7 @@ node scripts/generate.js --out=dist
 Example with custom parameters:
 
 ```sh
-node scripts/generate.js --out=dist --R=72 --r=30 --module=1.25 --penOffset=12 --backlash=0.2 --clearance=0.25
+node scripts/generate.js --out=dist --R=72 --r=30 --module=1.75 --penOffset=12 --backlash=0.35 --clearance=0.25
 ```
 
 Generated files include:
@@ -97,7 +98,9 @@ Generated files include:
 - `gear-templates-....svg`
 - `manifest-....json`
 
-The command exits nonzero if a clearance or mesh self-check fails. The manifest records the complete configuration, validation statistics, triangle counts, edge checks, and positive signed volumes.
+The command exits nonzero if a clearance or mesh self-check fails, or if the planet and ring interpenetrate at any of 360 rolling poses. The manifest records the complete configuration, validation statistics, triangle counts, edge checks, bed contact and overhang areas, positive signed volumes, and the minimum tooth clearance.
+
+The binary STL parts and the manifest for the default configuration (`R = 72`, `r = 30`, `m = 1.75 mm`) are committed under `dist/` so the printable geometry is available directly from the repository.
 
 ## Use the offline studio
 
@@ -125,11 +128,13 @@ Open `scad/spirograph_lab.scad` in OpenSCAD. Set the `part` variable near the to
 - `ring` — ring gear only;
 - `print_plate` — separated layout for slicer-oriented inspection.
 
-The OpenSCAD version uses the same trapezoidal tooth factors, curved-trapezoid pen openings, deterministic bore/pen clearance allowances, ring rim allowance, and closure echo calculations.
+The OpenSCAD version uses the same trapezoidal planet teeth and derives the ring the same way, by subtracting the planet swept through its rolling motion with a backlash offset. It also mirrors the curved-trapezoid pen openings, deterministic bore/pen clearance allowances, ring rim allowance, and closure echo calculations.
 
 ## Geometry and validation notes
 
-The JavaScript mesher intentionally uses a deterministic polar-cell solid representation. Complete annular-sector cells are included or omitted as a body; internal faces are removed. This is not a lattice infill or a visual approximation layered over a solid: it is the exported solid boundary representation. The polar representation makes hole boundaries curved trapezoids with radial sides and circular-arc ends. The validator checks that every welded edge is incident to exactly two oppositely oriented triangles, that no boundary edges remain, that all triangles form one connected body, and that signed volume is positive.
+The planet is a trapezoidal tooth polygon. The ring is not an independent profile: its inner boundary is the complement of the region the planet sweeps while rolling without slip, with the planet dilated by the `backlash` radius. The two parts therefore clear each other by at least the backlash on every flank at every rolling pose, by construction rather than by tuning. The total circular play of the assembled pair is approximately twice the backlash. For the default configuration the measured minimum tooth clearance over 1440 poses is about 0.34 mm, the narrowest ring tooth is about 1.87 mm wide, and the ring is about 146 mm in diameter.
+
+The JavaScript mesher extrudes exact polygons from `z = 0` to the configured thickness, so every part sits flat on the print bed with real planar bed contact and no downward-facing faces above the bed. Pen openings are curved trapezoids with radial sides and circular-arc ends. The validator checks that every welded edge is incident to exactly two oppositely oriented triangles, that no boundary edges remain, that all triangles form one connected body, and that signed volume is positive.
 
 Physical printing depends on printer calibration, material, slicer orientation, nozzle diameter, and user judgment. Computational validation is necessary but not sufficient for a successful print; inspect the STL in a slicer before fabrication.
 

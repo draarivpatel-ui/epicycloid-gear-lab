@@ -1,52 +1,62 @@
 // Parametric Epicycloid & Hypocycloid Spirograph Gear-Train Lab
 // OpenSCAD CAD source. Render with OpenSCAD 2021.01 or newer; no external libraries.
+//
+// The ring tooth spaces are derived by sweeping the planet through its no-slip rolling
+// motion while it is grown by the backlash radius. That sweep is many boolean operations,
+// so rendering the ring or the assembly is slow. scripts/generate.js builds the same
+// geometry and is the verified export path for STL files.
 
 part = "assembly"; // "assembly", "planet", "ring", or "print_plate"
 R = 72;             // fixed internal ring teeth
 r = 30;             // planet gear teeth
-module_mm = 1.25;   // gear module, millimetres per tooth geometry
+module_mm = 1.75;   // gear module, millimetres per tooth geometry
 pen_offset = 12;    // primary pen radial offset from planet center, mm
-backlash = 0.20;
+backlash = 0.35;    // minimum normal clearance between planet and ring on every flank
 clearance = 0.25;
 thickness = 6;
 rim_width = 8;
 bore_diameter = 4.2;
 pen_diameter = 3.2;
 pen_hole_count = 5;
-tip_fraction = 0.36;
-root_fraction = 0.24;
+tip_fraction = 0.33;
+root_fraction = 0.40;
 steps = 360;
+sweep_steps = 40;       // planet poses per ring pitch used to derive the ring tooth spaces
 hole_arc_steps = 12;
 
 function gcd(a, b) = b == 0 ? a : gcd(b, a % b);
 function clamp(x, lo, hi) = min(hi, max(lo, x));
-function tooth_phase(theta, teeth) = ((theta / 360 * teeth) % 1 + 1) % 1;
-function tooth_factor(theta, teeth) =
-  let(phase = tooth_phase(theta, teeth),
-      x = abs(phase - 0.5) * 2,
-      tip_end = tip_fraction,
-      root_start = 1 - root_fraction)
-  x <= tip_end ? 1 : (x >= root_start ? 0 : (root_start - x) / (root_start - tip_end));
 
 ring_pitch = module_mm * R / 2;
 planet_pitch = module_mm * r / 2;
 center_distance = module_mm * (R - r) / 2;
 addendum = module_mm;
-dedendum = module_mm * 1.15;
-ring_tip_radius = ring_pitch - addendum;
-ring_root_radius = ring_pitch + dedendum;
+dedendum = module_mm * 1.25;
+circular_pitch = PI * module_mm;
+planet_tip_radius = planet_pitch + addendum;
+planet_root_radius = planet_pitch - dedendum;
+beta_tip = asin(circular_pitch * tip_fraction / 2 / planet_tip_radius);
+beta_root = asin(circular_pitch * root_fraction / 2 / planet_root_radius);
+// Innermost ring tooth radius and outermost radius reached by the swept planet.
+ring_tip_radius = center_distance + planet_root_radius + backlash;
+ring_root_radius = center_distance + planet_tip_radius + backlash;
 ring_outer_radius = ring_root_radius + rim_width;
-planet_tip_radius = planet_pitch + addendum - backlash * 0.25;
-planet_root_radius = planet_pitch - dedendum + backlash * 0.25;
+ring_pitch_angle = 360 / R;
 
-function planet_radius(theta) =
-  planet_root_radius + (planet_tip_radius - planet_root_radius) * tooth_factor(theta, r);
-function ring_inner_radius(theta) =
-  ring_root_radius - (ring_root_radius - ring_tip_radius) * tooth_factor(theta, R);
-function planet_outline() =
-  [for (i = [0:steps - 1]) let(theta = 360 * i / steps, rr = planet_radius(theta)) [rr * cos(theta), rr * sin(theta)]];
-function ring_inner_outline() =
-  [for (i = [0:steps - 1]) let(theta = 360 * i / steps, rr = ring_inner_radius(theta)) [rr * cos(theta), rr * sin(theta)]];
+// Trapezoidal planet outline: a root midpoint, two root corners and two tip corners per
+// tooth, with tooth centres half a pitch away from each root midpoint.
+function tooth_point(k, i) =
+  let(gap = k * 360 / r,
+      center = (k + 0.5) * 360 / r,
+      angle = i == 0 ? gap
+             : i == 1 ? center - beta_root
+             : i == 2 ? center - beta_tip
+             : i == 3 ? center + beta_tip
+             : center + beta_root,
+      radius = (i == 2 || i == 3) ? planet_tip_radius : planet_root_radius)
+    [radius * cos(angle), radius * sin(angle)];
+
+function planet_outline() = [for (k = [0:r - 1], i = [0:4]) tooth_point(k, i)];
 
 bore_print_radius = bore_diameter / 2 + clearance / 2;
 web_inner = bore_print_radius + max(1.5, module_mm * 1.2);
@@ -59,7 +69,7 @@ function hole_radius(i) =
 function hole_angle(i) = 360 * i / pen_hole_count;
 function hole_angular_width(i) = min(180 / pen_hole_count * 0.55, pen_print_diameter / max(hole_radius(i), 1) * 180 / PI);
 
-// Curved trapezoidal pen openings exactly match the deterministic polar-cell STL generator:
+// Curved trapezoidal pen openings exactly match the deterministic STL generator:
 // radial sides, circular-arc ends, radial width pen_print_diameter.
 function hole_outline(i) =
   let(rr = hole_radius(i),
@@ -74,8 +84,9 @@ function hole_outline(i) =
         rad = side == 0 ? r1 : r0)
     [rad * cos(a), rad * sin(a)]];
 
+// Extrusions start at z = 0 so every part sits on the print bed.
 module planet_gear() {
-  linear_extrude(height = thickness, center = true, convexity = 10)
+  linear_extrude(height = thickness, convexity = 10)
     difference() {
       polygon(planet_outline());
       circle(r = bore_print_radius, $fn = 96);
@@ -83,11 +94,31 @@ module planet_gear() {
     }
 }
 
+// Planet at no-slip orbit angle theta (degrees), grown by the backlash radius.
+module dilated_planet(theta) {
+  rotate([0, 0, theta])
+    translate([center_distance, 0])
+      rotate([0, 0, -(R - r) * theta / r])
+        offset(r = backlash, $fn = 12)
+          polygon(planet_outline());
+}
+
+// The swept region repeats every ring pitch, so one pitch of poses is rotated R times.
+module swept_planet() {
+  union() {
+    for (p = [0:R - 1])
+      rotate([0, 0, p * ring_pitch_angle])
+        for (k = [0:sweep_steps - 1])
+          dilated_planet(ring_pitch_angle * k / sweep_steps);
+  }
+}
+
 module ring_gear() {
-  linear_extrude(height = thickness, center = true, convexity = 8)
+  linear_extrude(height = thickness, convexity = 8)
     difference() {
       circle(r = ring_outer_radius, $fn = steps);
-      polygon(ring_inner_outline());
+      circle(r = ring_tip_radius, $fn = steps);
+      swept_planet();
     }
 }
 

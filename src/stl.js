@@ -58,5 +58,47 @@
     return 84 + Math.floor(mesh.faces.length / 3) * 50;
   }
 
-  return { encodeBinarySTL, stlByteLength };
+  // Reads a binary STL back into a welded mesh so exported files can be audited directly.
+  function decodeBinarySTL(arrayBuffer, solidName) {
+    const view = new DataView(arrayBuffer);
+    if (arrayBuffer.byteLength < 84) throw new Error('binary STL is shorter than its 84-byte header');
+    const triangles = view.getUint32(80, true);
+    if (arrayBuffer.byteLength !== 84 + triangles * 50) {
+      throw new Error('binary STL length ' + arrayBuffer.byteLength + ' does not match ' + triangles + ' triangles');
+    }
+    const positions = [];
+    const faces = [];
+    const vertexMap = new Map();
+    function vertex(offset) {
+      const x = view.getFloat32(offset, true);
+      const y = view.getFloat32(offset + 4, true);
+      const z = view.getFloat32(offset + 8, true);
+      const key = x + ',' + y + ',' + z;
+      const existing = vertexMap.get(key);
+      if (existing !== undefined) return existing;
+      const index = positions.length / 3;
+      positions.push(x, y, z);
+      vertexMap.set(key, index);
+      return index;
+    }
+    let offset = 84;
+    for (let f = 0; f < triangles; f += 1) {
+      const a = vertex(offset + 12);
+      const b = vertex(offset + 24);
+      const c = vertex(offset + 36);
+      faces.push(a, b, c);
+      offset += 50;
+    }
+    const mesh = {
+      positions,
+      faces,
+      vertexCount: positions.length / 3,
+      triangleCount: faces.length / 3,
+      kind: solidName || 'decoded-binary-stl'
+    };
+    mesh.volume = Math.abs(meshTools.signedVolume(mesh));
+    return mesh;
+  }
+
+  return { encodeBinarySTL, stlByteLength, decodeBinarySTL };
 });
